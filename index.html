@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Sistem Laporan Sampah</title>
+
+<style>
+
+*{
+  box-sizing:border-box;
+  font-family:Arial,sans-serif;
+}
+
+body{
+  background:#f3f4f6;
+  margin:0;
+  padding:20px;
+}
+
+.card{
+  max-width:700px;
+  margin:auto;
+  background:white;
+  padding:25px;
+  border-radius:15px;
+  box-shadow:0 4px 12px rgba(0,0,0,0.1);
+}
+
+h2{
+  text-align:center;
+  color:#1f2937;
+}
+
+input,select,textarea,button{
+  width:100%;
+  padding:12px;
+  margin-top:8px;
+  border-radius:10px;
+  border:1px solid #ccc;
+}
+
+button{
+  background:#16a34a;
+  color:white;
+  border:none;
+  cursor:pointer;
+  font-weight:bold;
+}
+
+button:hover{
+  background:#15803d;
+}
+
+.info{
+  margin-top:15px;
+  padding:10px;
+  border-radius:10px;
+}
+
+.success{
+  background:#dcfce7;
+  color:#166534;
+}
+
+.error{
+  background:#fee2e2;
+  color:#991b1b;
+}
+
+.hidden{
+  display:none;
+}
+
+.readonly{
+  background:#f1f5f9;
+}
+
+label{
+  margin-top:15px;
+  display:block;
+  font-weight:bold;
+}
+
+</style>
+</head>
+
+<body>
+
+<!-- =========================
+LOGIN
+========================= -->
+<div class="card" id="loginPage">
+
+<h2>Verifikasi Akun</h2>
+
+<label>Nomor Handphone</label>
+<input type="text" id="hp" placeholder="08xxxxxxxxxx">
+
+<label>Password</label>
+<input type="password" id="password" placeholder="Password">
+
+<button onclick="login()">
+Login
+</button>
+
+<div id="loginInfo"></div>
+
+</div>
+
+<!-- =========================
+FORM LAPORAN
+========================= -->
+<div class="card hidden" id="laporanPage">
+
+<h2>Form Laporan Sampah</h2>
+
+<form id="laporanForm">
+
+<label>ID Laporan</label>
+<input type="text" id="id_laporan" readonly class="readonly">
+
+<label>Timestamp</label>
+<input type="text" id="timestamp" readonly class="readonly">
+
+<label>Nama Pelapor</label>
+<input type="text" id="nama_pelapor" readonly class="readonly">
+
+<label>Kategori Sampah</label>
+<select id="kategori_sampah" required>
+<option value="">-- Pilih --</option>
+<option>Plastik</option>
+<option>Campuran</option>
+<option>Logam</option>
+<option>Organik</option>
+<option>Lainnya</option>
+</select>
+
+<label>Longitude</label>
+<input type="text" id="longitude" readonly class="readonly">
+
+<label>Latitude</label>
+<input type="text" id="latitude" readonly class="readonly">
+
+<button type="button" onclick="getLocation()">
+Cek Lokasi Anda
+</button>
+
+<label>Perkiraan Berat (Kg)</label>
+<input type="number" id="berat" required>
+
+<label>Status</label>
+<input type="text" id="status" value="Menunggu" readonly class="readonly">
+
+<label>Nomor Handphone</label>
+<input type="text" id="nomor_hp" readonly class="readonly">
+
+<label>Komentar Petugas</label>
+<textarea id="komentar_petugas"
+rows="3"
+readonly
+class="readonly"></textarea>
+
+<button type="submit">
+Kirim Laporan
+</button>
+
+</form>
+
+<div id="laporanInfo"></div>
+
+</div>
+
+<script>
+
+/* =========================================
+GOOGLE SHEET LOGIN TANPA API KEY
+========================================= */
+
+const LOGIN_SHEET =
+"https://opensheet.elk.sh/13NBlHJalwCKq9Ri8nTOo6UVjda1dsumum2l-Fqrz-ac/Sheet1";
+
+/* =========================================
+LOGIN
+========================================= */
+
+async function login(){
+
+  const hp =
+    document.getElementById("hp").value.trim();
+
+  const password =
+    document.getElementById("password").value.trim();
+
+  const info =
+    document.getElementById("loginInfo");
+
+  if(!hp || !password){
+
+    info.className = "info error";
+
+    info.innerHTML =
+      "Nomor HP dan password wajib diisi";
+
+    return;
+  }
+
+  try{
+
+    const response =
+      await fetch(LOGIN_SHEET);
+
+    const users =
+      await response.json();
+
+    const user =
+      users.find(u =>
+
+        u["Nomor HP"] == hp &&
+        u["Password"] == password
+
+      );
+
+    if(user){
+
+      info.className = "info success";
+
+      info.innerHTML =
+        "Login berhasil";
+
+      // simpan login
+      localStorage.setItem(
+        "userLogin",
+        JSON.stringify(user)
+      );
+
+      tampilkanForm(user);
+
+    }else{
+
+      info.className = "info error";
+
+      info.innerHTML =
+        "Nomor HP atau password salah";
+    }
+
+  }catch(err){
+
+    console.log(err);
+
+    info.className = "info error";
+
+    info.innerHTML =
+      "Gagal mengambil data Google Sheet";
+  }
+}
+
+/* =========================================
+TAMPILKAN FORM LAPORAN
+========================================= */
+
+function tampilkanForm(user){
+
+  document
+    .getElementById("loginPage")
+    .classList.add("hidden");
+
+  document
+    .getElementById("laporanPage")
+    .classList.remove("hidden");
+
+  // ID LAPORAN
+  document.getElementById("id_laporan").value =
+    generateID();
+
+  // TIMESTAMP
+  document.getElementById("timestamp").value =
+    new Date().toLocaleString("id-ID");
+
+  // NAMA DARI LOGIN
+  document.getElementById("nama_pelapor").value =
+    user["Nama Lengkap"];
+
+  // NOMOR HP DARI LOGIN
+  document.getElementById("nomor_hp").value =
+    user["Nomor HP"];
+}
+
+/* =========================================
+AUTO GENERATE ID
+========================================= */
+
+function generateID(){
+
+  const now = new Date();
+
+  return "LPR-" +
+    now.getFullYear() +
+    (now.getMonth()+1)
+      .toString()
+      .padStart(2,'0') +
+    now.getDate()
+      .toString()
+      .padStart(2,'0') +
+    "-" +
+    Math.floor(Math.random()*10000);
+}
+
+/* =========================================
+CEK LOKASI
+========================================= */
+
+function getLocation(){
+
+  if(navigator.geolocation){
+
+    navigator.geolocation.getCurrentPosition(
+
+      function(position){
+
+        document.getElementById("longitude").value =
+          position.coords.longitude;
+
+        document.getElementById("latitude").value =
+          position.coords.latitude;
+
+        alert("Lokasi berhasil didapatkan");
+      },
+
+      function(error){
+
+        alert("Gagal mengambil lokasi");
+      }
+
+    );
+
+  }else{
+
+    alert("Browser tidak mendukung GPS");
+  }
+}
+
+/* =========================================
+SUBMIT LAPORAN
+========================================= */
+
+document
+.getElementById("laporanForm")
+.addEventListener("submit", function(e){
+
+  e.preventDefault();
+
+  const data = {
+
+    id_laporan:
+      document.getElementById("id_laporan").value,
+
+    timestamp:
+      document.getElementById("timestamp").value,
+
+    nama_pelapor:
+      document.getElementById("nama_pelapor").value,
+
+    kategori_sampah:
+      document.getElementById("kategori_sampah").value,
+
+    longitude:
+      document.getElementById("longitude").value,
+
+    latitude:
+      document.getElementById("latitude").value,
+
+    berat:
+      document.getElementById("berat").value,
+
+    status:
+      document.getElementById("status").value,
+
+    nomor_hp:
+      document.getElementById("nomor_hp").value,
+
+    komentar_petugas:
+      document.getElementById("komentar_petugas").value
+  };
+
+  // URL WEB APP APPS SCRIPT
+  const scriptURL =
+  "https://script.google.com/macros/s/AKfycbxcbkeO-4NAtWHaMv6pjz_rQKhHSDOYHhtZJCBKiSU8z-17Sfh8hrfpFLDvgwvclMiY/exec";
+
+  fetch(scriptURL, {
+
+    method:"POST",
+
+    body:JSON.stringify(data)
+
+  })
+
+  .then(res => res.text())
+
+  .then(result => {
+
+    alert("Laporan berhasil dikirim");
+
+    location.reload();
+
+  })
+
+  .catch(err => {
+
+    console.log(err);
+
+    alert("Gagal mengirim laporan");
+  });
+
+});
+
+</script>
+
+</body>
+</html>
